@@ -118,40 +118,72 @@ func (p *WorkerPool) worker(id int) {
 			continue
 		}
 
-		jobCtx, jobCancel := context.WithCancel(p.ctx)
-		logger.Info("processing job", slog.String("job_id", job.ID), slog.String("job_type", job.Type), slog.Int("attempt", job.Attempts), slog.Int("max_attempts", job.MaxAttempts))
-		handleErr := handler(jobCtx, *job)
-		jobCancel()
+		p.processJob(logger, handler, job)
+	}
+}
 
-		if handleErr != nil {
+// processJob handles a single job execution with proper context cleanup.
+func (p *WorkerPool) processJob(logger *slog.Logger, handler Handler, job *Job) {
+	jobCtx, jobCancel := context.WithCancel(p.ctx)
+	defer jobCancel()
+
+	var handleErr error
+	defer func() {
+		if r := recover(); r != nil {
+			handleErr = fmt.Errorf("handler panicked: %v", r)
+			logger.Error("handler panicked", slog.String("job_id", job.ID), slog.String("job_type", job.Type), slog.Any("panic", r))
+
 			if job.Attempts >= job.MaxAttempts {
 				if _, markErr := p.queue.MarkFailed(job.ID, handleErr); markErr != nil {
 					// ignore best-effort error
 				}
-				logger.Error("job failed permanently", slog.String("job_id", job.ID), slog.String("job_type", job.Type), slog.Int("attempt", job.Attempts), slog.Int("max_attempts", job.MaxAttempts), slog.Any("error", handleErr))
-				continue
+				logger.Error("job failed permanently after panic", slog.String("job_id", job.ID), slog.String("job_type", job.Type), slog.Int("attempt", job.Attempts), slog.Int("max_attempts", job.MaxAttempts))
+				return
 			}
 
 			delay := p.backoff(job.Attempts)
 			if _, requeueErr := p.queue.Requeue(job.ID, delay, handleErr); requeueErr != nil {
-				// if we cannot requeue, mark as failed so it doesn't disappear silently
 				if _, markErr := p.queue.MarkFailed(job.ID, handleErr); markErr != nil {
 					// ignore best-effort error
 				}
-				logger.Error("job failed and could not be requeued", slog.String("job_id", job.ID), slog.String("job_type", job.Type), slog.Int("attempt", job.Attempts), slog.Any("error", requeueErr))
-				continue
+				logger.Error("job failed after panic and could not be requeued", slog.String("job_id", job.ID), slog.String("job_type", job.Type), slog.Int("attempt", job.Attempts), slog.Any("error", requeueErr))
+				return
 			}
-			logger.Warn("job failed; retry scheduled", slog.String("job_id", job.ID), slog.String("job_type", job.Type), slog.Int("attempt", job.Attempts), slog.Int("max_attempts", job.MaxAttempts), slog.Duration("backoff", delay), slog.Any("error", handleErr))
-			continue
+			logger.Warn("job panicked; retry scheduled", slog.String("job_id", job.ID), slog.String("job_type", job.Type), slog.Int("attempt", job.Attempts), slog.Int("max_attempts", job.MaxAttempts), slog.Duration("backoff", delay))
+		}
+	}()
+
+	logger.Info("processing job", slog.String("job_id", job.ID), slog.String("job_type", job.Type), slog.Int("attempt", job.Attempts), slog.Int("max_attempts", job.MaxAttempts))
+	handleErr = handler(jobCtx, *job)
+
+	if handleErr != nil {
+		if job.Attempts >= job.MaxAttempts {
+			if _, markErr := p.queue.MarkFailed(job.ID, handleErr); markErr != nil {
+				// ignore best-effort error
+			}
+			logger.Error("job failed permanently", slog.String("job_id", job.ID), slog.String("job_type", job.Type), slog.Int("attempt", job.Attempts), slog.Int("max_attempts", job.MaxAttempts), slog.Any("error", handleErr))
+			return
 		}
 
-		if _, markErr := p.queue.MarkCompleted(job.ID); markErr != nil {
-			// best effort; queue might have been cleared.
-			logger.Warn("job completed but state update failed", slog.String("job_id", job.ID), slog.Any("error", markErr))
-			continue
+		delay := p.backoff(job.Attempts)
+		if _, requeueErr := p.queue.Requeue(job.ID, delay, handleErr); requeueErr != nil {
+			// if we cannot requeue, mark as failed so it doesn't disappear silently
+			if _, markErr := p.queue.MarkFailed(job.ID, handleErr); markErr != nil {
+				// ignore best-effort error
+			}
+			logger.Error("job failed and could not be requeued", slog.String("job_id", job.ID), slog.String("job_type", job.Type), slog.Int("attempt", job.Attempts), slog.Any("error", requeueErr))
+			return
 		}
-		logger.Info("job completed", slog.String("job_id", job.ID), slog.String("job_type", job.Type), slog.Int("attempt", job.Attempts))
+		logger.Warn("job failed; retry scheduled", slog.String("job_id", job.ID), slog.String("job_type", job.Type), slog.Int("attempt", job.Attempts), slog.Int("max_attempts", job.MaxAttempts), slog.Duration("backoff", delay), slog.Any("error", handleErr))
+		return
 	}
+
+	if _, markErr := p.queue.MarkCompleted(job.ID); markErr != nil {
+		// best effort; queue might have been cleared.
+		logger.Warn("job completed but state update failed", slog.String("job_id", job.ID), slog.Any("error", markErr))
+		return
+	}
+	logger.Info("job completed", slog.String("job_id", job.ID), slog.String("job_type", job.Type), slog.Int("attempt", job.Attempts))
 }
 
 func (p *WorkerPool) backoff(attempt int) time.Duration {

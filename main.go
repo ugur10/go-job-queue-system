@@ -236,21 +236,22 @@ func looksLikeJSON(s string) bool {
 
 // waitForTerminalState polls the queue until the job completes, fails, or times out.
 func waitForTerminalState(ctx context.Context, q *queue.Queue, jobID string, timeout time.Duration) (queue.Job, error) {
-	deadline := time.Now().Add(timeout)
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
+
+	timeoutTimer := time.NewTimer(timeout)
+	defer timeoutTimer.Stop()
 
 	for {
 		select {
 		case <-ctx.Done():
 			return queue.Job{}, ctx.Err()
+		case <-timeoutTimer.C:
+			return queue.Job{}, fmt.Errorf("job %s did not finish within %s", jobID, timeout)
 		case <-ticker.C:
 			job, ok := q.Get(jobID)
 			if ok && (job.State == queue.JobCompleted || job.State == queue.JobFailed) {
 				return *job, nil
-			}
-			if time.Now().After(deadline) {
-				return queue.Job{}, fmt.Errorf("job %s did not finish within %s", jobID, timeout)
 			}
 		}
 	}
