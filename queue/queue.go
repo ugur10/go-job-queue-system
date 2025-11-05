@@ -13,6 +13,8 @@ import (
 var (
 	// ErrJobNotFound indicates the requested job is not tracked by the queue.
 	ErrJobNotFound = errors.New("queue: job not found")
+	// ErrInvalidStateTransition indicates an invalid state transition was attempted.
+	ErrInvalidStateTransition = errors.New("queue: invalid state transition")
 )
 
 // Config configures queue behaviour.
@@ -145,6 +147,10 @@ func (q *Queue) MarkCompleted(jobID string) (*Job, error) {
 		return nil, ErrJobNotFound
 	}
 
+	if job.State != JobProcessing {
+		return nil, ErrInvalidStateTransition
+	}
+
 	job.State = JobCompleted
 	job.LastError = ""
 	job.UpdatedAt = time.Now()
@@ -161,6 +167,10 @@ func (q *Queue) MarkFailed(jobID string, err error) (*Job, error) {
 	job, ok := q.jobs[jobID]
 	if !ok {
 		return nil, ErrJobNotFound
+	}
+
+	if job.State != JobProcessing {
+		return nil, ErrInvalidStateTransition
 	}
 
 	if err != nil {
@@ -183,6 +193,10 @@ func (q *Queue) Requeue(jobID string, delay time.Duration, lastErr error) (*Job,
 	job, ok := q.jobs[jobID]
 	if !ok {
 		return nil, ErrJobNotFound
+	}
+
+	if job.State != JobProcessing {
+		return nil, ErrInvalidStateTransition
 	}
 
 	job.State = JobPending
