@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Queue Replay</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #101213;
+      --fg: #f7f7f4;
+      --muted: #a6adb1;
+      --rule: #303538;
+      --completed: #7ae2bc;
+      --retry: #ffbc62;
+      --failed: #ff826d;
+      --acid: #e1fe78;
+      --side: 99px;
+      --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font:
+        15px/1.4 -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        Arial,
+        sans-serif;
+      color: var(--fg);
+      background: var(--bg);
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body,
+    h1,
+    p,
+    h2 {
+      margin: 0;
+    }
+    main {
+      max-width: 1320px;
+      margin: auto;
+      padding: 0 5vw 44px;
+    }
+    header,
+    section,
+    .controls,
+    .label,
+    .legend,
+    .stats,
+    .intro,
+    .row,
+    .segment,
+    footer {
+      display: flex;
+      align-items: center;
+    }
+    header {
+      padding: 25px 0;
+      border-bottom: 1px solid var(--rule);
+      gap: 11px;
+    }
+    h1 {
+      font-size: 21px;
+      letter-spacing: -0.8px;
+    }
+    svg {
+      width: 30px;
+      fill: currentColor;
+      display: block;
+    }
+    header svg {
+      color: var(--acid);
+    }
+    header small,
+    footer,
+    .legend,
+    .label,
+    .stats {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    header small {
+      margin-left: auto;
+      font-family: var(--mono);
+    }
+    .intro {
+      justify-content: space-between;
+      align-items: flex-end;
+      margin: 31px 0 30px;
+      gap: 20px;
+    }
+    .eyebrow {
+      text-transform: uppercase;
+      letter-spacing: 1.4px;
+      font: 600 12px var(--mono);
+      color: var(--muted);
+    }
+    #duration {
+      font-size: clamp(44px, 6vw, 79px);
+      letter-spacing: -0.06em;
+      line-height: 1.04;
+      margin-top: 5px;
+      font-weight: 550;
+      font-variant-numeric: tabular-nums;
+    }
+    #duration span {
+      font-weight: 400;
+      color: var(--muted);
+      font-size: 0.54em;
+      letter-spacing: -0.03em;
+    }
+    .stats {
+      gap: clamp(28px, 5vw, 84px);
+      padding-bottom: 4px;
+    }
+    .stats b {
+      display: block;
+      font-size: 34px;
+      font-weight: 500;
+      letter-spacing: -1px;
+      color: var(--fg);
+    }
+    .stats i,
+    .legend i,
+    .segment i {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      background: var(--c);
+      margin-right: 7px;
+      border-radius: 2px;
+    }
+    .completed {
+      --c: var(--completed);
+    }
+    .retry {
+      --c: var(--retry);
+    }
+    .failed {
+      --c: var(--failed);
+    }
+    section {
+      background: #181c1e;
+      border: 1px solid #303538;
+      border-radius: 16px;
+      display: block;
+      padding: 24px 26px 0;
+    }
+    .controls {
+      gap: 17px;
+      margin-bottom: 24px;
+    }
+    button,
+    input,
+    select {
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    button {
+      border: 0;
+      background: none;
+      padding: 0;
+    }
+    :focus-visible {
+      outline: 3px solid white;
+      outline-offset: 3px;
+    }
+    #play {
+      border-radius: 50%;
+      background: var(--acid);
+      width: 41px;
+      height: 41px;
+      color: #101213;
+      display: grid;
+      place-items: center;
+      flex: none;
+    }
+    #play svg {
+      width: 20px;
+    }
+    #play:hover {
+      background: white;
+    }
+    #elapsed {
+      font: 14px var(--mono);
+      font-variant-numeric: tabular-nums;
+      min-width: 10ch;
+      white-space: nowrap;
+    }
+    select {
+      background: #22282b;
+      padding: 7px 10px;
+      border: 1px solid #3b4246;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    input {
+      width: 100%;
+      min-width: 30px;
+      appearance: none;
+      height: 26px;
+      margin: 0;
+      background: linear-gradient(90deg, var(--acid) var(--p), #41484c var(--p)) no-repeat center /
+        100% 3px;
+      accent-color: var(--acid);
+    }
+    input::-webkit-slider-thumb {
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--acid);
+    }
+    #chart {
+      position: relative;
+    }
+    #axis {
+      position: relative;
+      margin: 0 0 18px var(--side);
+      height: 17px;
+    }
+    #axis span {
+      position: absolute;
+      white-space: nowrap;
+      transform: translateX(-50%);
+      font: 12px var(--mono);
+      color: var(--muted);
+    }
+    #axis span:last-child {
+      transform: translateX(-100%);
+    }
+    #axis span:first-child {
+      transform: none;
+    }
+    .row {
+      margin: 0 0 7px;
+    }
+    .label {
+      width: var(--side);
+      flex: none;
+      gap: 8px;
+      font-weight: 500;
+    }
+    .track {
+      background:
+        linear-gradient(90deg, #ffffff13 1px, transparent 1px) 0 0/20% 100%,
+        #202528;
+      position: relative;
+      border-radius: 5px;
+      width: 100%;
+      height: 50px;
+    }
+    .bar {
+      position: absolute;
+      top: 3px;
+      bottom: 3px;
+      border-radius: 5px;
+      overflow: hidden;
+      min-width: 2px;
+      box-shadow: inset -2px 0 #181c1e;
+      background: var(--c);
+      color: #121513;
+      white-space: nowrap;
+      font: 600 14px var(--mono);
+      text-align: center;
+      transition: filter 0.14s;
+    }
+    .bar.retry {
+      background: repeating-linear-gradient(120deg, #442a101f 0 2px, transparent 2px 6px), var(--c);
+    }
+    .bar[aria-pressed="true"] {
+      outline: 2px solid #fff;
+      outline-offset: 1px;
+      z-index: 2;
+    }
+    .bar:hover,
+    .bar:focus-visible {
+      filter: brightness(1.18);
+      outline: 2px dashed #fff;
+      z-index: 3;
+    }
+    .bar.future {
+      opacity: 0.37;
+    }
+    #head {
+      position: absolute;
+      top: 29px;
+      bottom: -4px;
+      width: 2px;
+      z-index: 4;
+      background: var(--acid);
+      pointer-events: none;
+      left: calc(var(--side) + (100% - var(--side)) * var(--fraction));
+    }
+    #head:before {
+      content: "";
+      display: block;
+      width: 10px;
+      height: 10px;
+      margin-left: -4px;
+      margin-top: -4px;
+      clip-path: polygon(0 0, 100% 0, 100% 43%, 50% 100%, 0 43%);
+      background: var(--acid);
+    }
+    .legend {
+      border-top: 1px solid var(--rule);
+      padding: 16px 0;
+      margin-top: 21px;
+      gap: 22px;
+      flex-wrap: wrap;
+    }
+    .legend span:last-child {
+      margin-left: auto;
+    }
+    .detail {
+      display: grid;
+      grid-template-columns: 0.38fr 1fr;
+      gap: 38px;
+      margin-top: 18px;
+      padding-bottom: 23px;
+    }
+    h2 {
+      font-size: 23px;
+      letter-spacing: -0.6px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    #detail p {
+      color: #bec6c9;
+      font-size: 14px;
+      margin-top: 8px;
+      max-width: 45ch;
+    }
+    #outcome {
+      color: var(--c);
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0;
+    }
+    #strip {
+      display: flex;
+      height: 13px;
+      gap: 0;
+      overflow: hidden;
+      border-radius: 4px;
+      margin: 7px 0 13px;
+    }
+    #strip span {
+      background: var(--c);
+    }
+    #strip .wait {
+      background: repeating-linear-gradient(-55deg, #77848b 0 2px, #2a3236 2px 6px);
+    }
+    #pieces {
+      display: flex;
+      gap: 14px 20px;
+      flex-wrap: wrap;
+    }
+    .segment {
+      font: 13px var(--mono);
+      gap: 5px;
+      text-align: left;
+      color: #c4cbce;
+    }
+    .segment b {
+      color: #fff;
+    }
+    .segment:hover b {
+      text-decoration: underline;
+    }
+    .segment i {
+      margin: 0 2px;
+    }
+    .wait {
+      --c: #77848b;
+    }
+    footer {
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 17px;
+    }
+    @media (max-width: 760px) {
+      :root {
+        --side: 56px;
+      }
+      section {
+        padding: 16px 13px 0;
+      }
+      .intro {
+        display: block;
+        margin: 22px 0;
+      }
+      .stats {
+        margin-top: 14px;
+        justify-content: space-between;
+        gap: 4px;
+      }
+      .stats b {
+        font-size: 24px;
+      }
+      .stats,
+      .legend {
+        font-size: 12px;
+      }
+      .detail {
+        grid-template-columns: 1fr;
+        gap: 12px;
+        padding-bottom: 20px;
+      }
+      .label {
+        font-size: 12px;
+      }
+      .label span {
+        display: none;
+      }
+      .controls {
+        gap: 10px;
+        margin-bottom: 18px;
+      }
+      header {
+        padding: 17px 0;
+      }
+      header small {
+        font-size: 11px;
+      }
+      .legend {
+        gap: 12px;
+      }
+      .legend span:last-child {
+        display: none;
+      }
+      #axis span:not(:first-child, :last-child) {
+        display: none;
+      }
+      .track {
+        height: 45px;
+      }
+      .bar {
+        font-size: 11px;
+      }
+      #elapsed {
+        font-size: 12px;
+        min-width: auto;
+      }
+      select {
+        font-size: 13px;
+        padding: 7px 4px;
+        max-width: 120px;
+      }
+      #play {
+        width: 35px;
+        height: 35px;
+      }
+      footer {
+        display: block;
+      }
+      #pieces {
+        gap: 9px 15px;
+      }
+      .segment {
+        font-size: 12px;
+      }
+      h2 {
+        font-size: 21px;
+      }
+      main {
+        padding: 0 4vw 26px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        transition: none !important;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M2 4h18l-5 7H2zm18 10h12l-5 7H15zM2 24h24l-5 7H2z" />
+      </svg>
+      <h1>Queue Replay</h1>
+      <small id="jobs"></small>
+    </header>
+    <div class="intro">
+      <div>
+        <div class="eyebrow">Run time</div>
+        <div id="duration"></div>
+      </div>
+      <div class="stats">
+        <div class="completed"><b id="done"></b><i></i>Completed</div>
+        <div class="retry"><b id="retries"></b><i></i>Retries</div>
+        <div class="failed"><b id="errors"></b><i></i>Failed</div>
+      </div>
+    </div>
+    <section aria-label="Worker timeline">
+      <div class="controls">
+        <button id="play" aria-label="Play" title="Play">
+          <svg viewBox="0 0 20 20"><path d="M5 2L18 10L5 18Z" /></svg>
+        </button>
+        <output id="elapsed" aria-live="off"></output>
+        <input
+          type="range"
+          id="seek"
+          aria-label="Playback position"
+          min="0"
+          max="10000"
+          value="10000"
+        />
+        <select id="pick" aria-label="Inspect job"></select>
+      </div>
+      <div id="chart">
+        <div id="axis"></div>
+        <div id="head"></div>
+      </div>
+      <div class="legend">
+        <span class="completed"><i></i>Completed</span><span class="retry"><i></i>Retry</span
+        ><span class="failed"><i></i>Failed</span><span>Select a bar to inspect a job</span>
+      </div>
+    </section>
+    <section class="detail" id="detail" aria-label="Selected job">
+      <div>
+        <h2><span id="name"></span><span id="outcome"></span></h2>
+        <p id="summary"></p>
+      </div>
+      <div>
+        <div id="strip" aria-hidden="true"></div>
+        <div id="pieces"></div>
+      </div>
+    </section>
+    <footer>
+      <span>Times start at the first worker event.</span>
+      <span>Wait includes backoff and time in the queue.</span>
+    </footer>
+  </main>
+  <script>
+    "use strict";
+    const records = /*TRACE*/ [];
+    const byId = (id) => document.getElementById(id);
+    const pick = byId("pick"),
+      seek = byId("seek"),
+      play = byId("play"),
+      chart = byId("chart");
+    const jobs = new Map(),
+      tracks = new Map(),
+      bars = [];
+    const group = (map, key, row) => {
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(row);
+    };
+    let total = 0;
+    for (const row of records) {
+      group(jobs, row.job, row);
+      group(tracks, row.worker, row);
+      total = Math.max(total, row.end);
+    }
+    const ms = (v) =>
+      v === 0
+        ? "0 ms"
+        : v < 0.001
+          ? "<1 µs"
+          : v < 1
+            ? Math.round(v * 1000) + " µs"
+            : v >= 1000
+              ? (v / 1000).toFixed(3) + " s"
+              : v.toFixed(1) + " ms";
+    const label = (id) => "Job " + String(id).padStart(2, "0");
+    const [value, unit] = ms(total).split(" ");
+    byId("duration").textContent = value + " ";
+    const suffix = document.createElement("span");
+    suffix.textContent = unit;
+    byId("duration").append(suffix);
+    byId("jobs").textContent =
+      jobs.size +
+      (jobs.size === 1 ? " job" : " jobs") +
+      " / " +
+      tracks.size +
+      (tracks.size === 1 ? " worker" : " workers");
+    for (const [kind, id] of [
+      ["completed", "done"],
+      ["retry", "retries"],
+      ["failed", "errors"],
+    ]) {
+      byId(id).textContent = records.filter((r) => r.status === kind).length;
+    }
+    const span = (a) => a.at(-1).end - a[0].start;
+    for (const [job] of [...jobs].sort(([a], [b]) => Number(a) - Number(b))) {
+      pick.add(new Option(label(job), job));
+    }
+    for (let n = 0; n <= 5; n++) {
+      const tick = document.createElement("span");
+      tick.style.left = n * 20 + "%";
+      tick.textContent = ms((total * n) / 5);
+      byId("axis").append(tick);
+    }
+    for (const [worker, items] of [...tracks].sort(([a], [b]) => a - b)) {
+      const row = document.createElement("div");
+      row.className = "row";
+      row.innerHTML =
+        '<div class="label"><span>Worker</span> W' + worker + '</div><div class="track"></div>';
+      for (const r of items) {
+        const b = document.createElement("button");
+        b.className = "bar " + r.status;
+        b.style.left = (100 * r.start) / (total || 1) + "%";
+        b.style.width = (100 * (r.end - r.start)) / (total || 1) + "%";
+        b.title =
+          label(r.job) +
+          ", worker " +
+          worker +
+          ", attempt " +
+          r.number +
+          ", " +
+          r.status +
+          ", " +
+          ms(r.start) +
+          " to " +
+          ms(r.end);
+        b.setAttribute("aria-label", b.title);
+        b.onclick = () => inspect(r.job);
+        row.lastElementChild.append(b);
+        bars.push([b, r]);
+      }
+      chart.append(row);
+    }
+    function sizeBars() {
+      const widths = bars.map(([b]) => b.clientWidth);
+      bars.forEach(([b, r], i) => {
+        const text = String(r.job).padStart(2, "0");
+        b.textContent = widths[i] > text.length * 7 + 2 ? text : "";
+      });
+    }
+    sizeBars();
+    window.addEventListener("resize", sizeBars);
+    function inspect(id) {
+      pick.value = id;
+      const items = jobs.get(id);
+      for (const [b, r] of bars) b.setAttribute("aria-pressed", String(r.job === id));
+      byId("name").textContent = label(id);
+      const result = items.at(-1).status;
+      byId("outcome").className = result;
+      byId("outcome").textContent = result === "failed" ? "Failed" : "Completed";
+      const duration = span(items),
+        work = items.reduce((sum, a) => sum + a.end - a.start, 0);
+      byId("summary").textContent =
+        items.length === 1
+          ? ms(work) + " on worker W" + items[0].worker + ". No retries."
+          : ms(duration) +
+            " elapsed. " +
+            Math.round((100 * (duration - work)) / (duration || 1)) +
+            "% spent waiting between attempts.";
+      const strip = byId("strip"),
+        pieces = byId("pieces");
+      strip.replaceChildren();
+      pieces.replaceChildren();
+      function segment(name, kind, start, end) {
+        const s = document.createElement("span");
+        s.className = kind;
+        s.style.flexGrow = end - start;
+        strip.append(s);
+        const b = document.createElement("button");
+        b.className = "segment " + kind;
+        b.innerHTML = "<i></i>" + name + " <b>" + ms(end - start) + "</b>";
+        b.title = "Jump to " + ms(start);
+        b.onclick = () => {
+          pause();
+          seekTo(start);
+        };
+        pieces.append(b);
+      }
+      items.forEach((r, i) => {
+        if (i) segment("Wait", "wait", items[i - 1].end, r.start);
+        segment("W" + r.worker, r.status, r.start, r.end);
+      });
+    }
+    pick.onchange = () => inspect(pick.value);
+    inspect([...jobs].sort(([, a], [, b]) => span(b) - span(a))[0][0]);
+    let frame = 0,
+      position = total;
+    function seekTo(t) {
+      position = t;
+      const fraction = total ? t / total : 1;
+      seek.value = Math.round(fraction * 10000);
+      seek.style.setProperty("--p", fraction * 100 + "%");
+      seek.setAttribute("aria-valuetext", ms(t));
+      byId("elapsed").textContent = ms(t);
+      chart.style.setProperty("--fraction", fraction);
+      for (const [b, r] of bars) b.classList.toggle("future", r.start > t);
+    }
+    function pause() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      play.title = "Play";
+      play.setAttribute("aria-label", "Play");
+      play.querySelector("path").setAttribute("d", "M5 2L18 10L5 18Z");
+    }
+    seek.oninput = () => {
+      pause();
+      seekTo((total * seek.valueAsNumber) / 10000);
+    };
+    play.onclick = () => {
+      if (frame) {
+        pause();
+        return;
+      }
+      if (!total) return;
+      if (position >= total) seekTo(0);
+      play.title = "Pause";
+      play.setAttribute("aria-label", "Pause");
+      play.querySelector("path").setAttribute("d", "M4 3h4v14H4zM12 3h4v14h-4z");
+      const start = performance.now() - (position / total) * 6000;
+      const tick = (now) => {
+        const t = total * Math.max(0, (now - start) / 6000);
+        seekTo(Math.min(total, t));
+        if (t >= total) pause();
+        else frame = requestAnimationFrame(tick);
+      };
+      frame = requestAnimationFrame(tick);
+    };
+    seekTo(total);
+    if (!total) play.disabled = seek.disabled = true;
+  </script>
+</html>
