@@ -1,37 +1,34 @@
-# Go Job Queue
+# <img src="docs/mark.svg" width="34" height="34" align="center" alt="">  Go Job Queue
 
-Watch a worker recover from a failed job. One queue, two workers, just the Go standard library.
+Replay a batch of Go jobs and see how much time each retry spent waiting.
 
-**[Explore the queue →](queue/)** · [Example handlers](examples/example_jobs.go) · [License](LICENSE)
+**[Download Queue Replay ↓](https://raw.githubusercontent.com/ugur10/go-job-queue-system/main/docs/Queue-Replay.zip)** · [Queue source](queue/)
 
-[![CLI replay showing one job completed after two attempts and a 200 ms retry delay](docs/demo.gif)](examples/example_jobs.go)
-
-## Run locally
-
-With Go 1.25.2 or later, start the interactive shell.
-
-```sh
-go run . -log-level=error
-```
-
-Submit the sample job, then check the queue.
-
-```text
-submit occasionally_fail hello
-status
-```
-
-The first attempt fails on purpose. The second completes the same job. Run `jobs` to inspect it, `help` for all commands or `exit` to stop. History lives in memory.
+[![Selecting two jobs and scrubbing through a batch of twelve jobs recorded on three Go workers](docs/demo.gif)](https://raw.githubusercontent.com/ugur10/go-job-queue-system/main/docs/Queue-Replay.zip)
 
 <details>
-<summary>Logs and tests</summary>
+<summary>Run locally and inspect a trace</summary>
+
+Unzip the sample and open `Replay.html` offline. Select a bar to inspect a job. The striped gaps in its detail view include backoff and queue time. Playback takes six seconds regardless of the run length.
+
+Use Go 1.25.2 or later to capture another sample or render one complete run.
 
 ```sh
-go run . -log-format=json -log-level=debug submit print hello
-go vet ./...
-go test -count=1 ./...
+go run ./cmd/replay > sample.html
+go run . -log-format=json submit occasionally_fail hello > worker.log
+go run ./cmd/replay -input worker.log > replay.html
 ```
 
-Register new handlers in [main.go](main.go).
+Keep raw logs private. Reports include numeric job and worker IDs, attempt counts, relative times and outcomes. Use one queue per file, at info level, with all attempts finished.
+
+Start the [interactive shell](docs/cli.gif) with `go run . -log-level=error`. Try `submit occasionally_fail hello`, then `jobs`. Jobs stay in memory.
+
+```sh
+go vet ./...
+go test -race -count=1 ./...
+go build ./...
+```
+
+[Example handlers](examples/example_jobs.go) · [Register a handler](main.go) · [License](LICENSE)
 
 </details>

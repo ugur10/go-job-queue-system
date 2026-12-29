@@ -74,9 +74,9 @@ func (q *Queue) Submit(ctx context.Context, jobType string, payload []byte) (*Jo
 	q.mu.Lock()
 	q.jobs[id] = job
 	q.enqueueLocked(job)
+	clone := job.clone()
 	q.mu.Unlock()
 
-	clone := job.clone()
 	return &clone, nil
 }
 
@@ -114,12 +114,11 @@ func (q *Queue) Reserve(ctx context.Context) (*Job, error) {
 			job.State = JobProcessing
 			job.Attempts++
 			job.UpdatedAt = time.Now()
+			clone := job.clone()
 
 			q.mu.Unlock()
 
 			stopTimer(&timer)
-
-			clone := job.clone()
 			return &clone, nil
 		}
 
