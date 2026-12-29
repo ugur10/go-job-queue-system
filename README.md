@@ -1,27 +1,27 @@
-![Go Job Queue · Workers, retries and shutdown](docs/cover.png)
+# Go Job Queue
 
-Run an in-memory worker pool using only the Go standard library.
+Watch a worker recover from a failed job. One queue, two workers, just the Go standard library.
 
 **[Explore the queue →](queue/)** · [Example handlers](examples/example_jobs.go) · [License](LICENSE)
 
-## Watch a job retry
+[![CLI replay showing one job completed after two attempts and a 200 ms retry delay](docs/demo.gif)](examples/example_jobs.go)
 
-Start the CLI with Go 1.25.2 or later.
+## Run locally
+
+With Go 1.25.2 or later, start the interactive shell.
 
 ```sh
-go run .
+go run . -log-level=error
 ```
 
-The first job prints immediately. The second fails once, then retries with exponential backoff.
+Submit the sample job, then check the queue.
 
 ```text
-submit print hello
 submit occasionally_fail hello
-jobs
 status
 ```
 
-Use `help` for commands and `exit` to shut down. Job history lasts only for the current process.
+The first attempt fails on purpose. The second completes the same job. Run `jobs` to inspect it, `help` for all commands or `exit` to stop. History lives in memory.
 
 <details>
 <summary>Logs and tests</summary>
