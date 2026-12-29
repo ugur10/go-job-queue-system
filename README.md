@@ -2,16 +2,16 @@
 
 Replay a batch of Go jobs and see how much time each retry spent waiting.
 
-**[Download Queue Replay ↓](https://raw.githubusercontent.com/ugur10/go-job-queue-system/main/docs/Queue-Replay.zip)** · [Queue source](queue/)
+**[Open Queue Replay →](https://queue-replay.welcomingjaguar34.chatgpt.site)** · [Offline ZIP](https://raw.githubusercontent.com/ugur10/go-job-queue-system/main/docs/Queue-Replay.zip) · [Queue source](queue/)
 
-[![Selecting two jobs and scrubbing through a batch of twelve jobs recorded on three Go workers](docs/demo.gif)](https://raw.githubusercontent.com/ugur10/go-job-queue-system/main/docs/Queue-Replay.zip)
+[![Selecting two jobs and scrubbing through a batch of twelve jobs recorded on three Go workers](docs/demo.gif)](https://queue-replay.welcomingjaguar34.chatgpt.site)
 
 <details>
 <summary>Run locally and inspect a trace</summary>
 
-Unzip the sample and open `Replay.html` offline. Select a bar to inspect a job. The striped gaps in its detail view include backoff and queue time. Playback takes six seconds regardless of the run length.
+Select a bar to inspect a job from a recorded run. The striped gaps in its detail view include backoff and queue time. Playback takes six seconds regardless of the run length.
 
-Use Go 1.25.2 or later to capture another sample or render one complete run.
+For offline viewing, unzip the sample and open `Replay.html`. Use Go 1.25.2 or later to capture another sample or render one complete run.
 
 ```sh
 go run ./cmd/replay > sample.html
