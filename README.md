@@ -1,18 +1,18 @@
-# Go Job Queue
+![Go Job Queue · Workers, retries and shutdown](docs/cover.png)
 
-An in-memory worker pool built with the Go standard library. Watch jobs run, retry with exponential backoff and shut down gracefully.
+Run an in-memory worker pool using only the Go standard library.
 
 **[Explore the queue →](queue/)** · [Example handlers](examples/example_jobs.go) · [License](LICENSE)
 
 ## Watch a job retry
 
-Start the interactive CLI with Go 1.25.2 or later.
+Start the CLI with Go 1.25.2 or later.
 
 ```sh
 go run .
 ```
 
-Enter these commands to compare a regular job with one that fails on its first attempt.
+The first job prints immediately. The second fails once, then retries with exponential backoff.
 
 ```text
 submit print hello
