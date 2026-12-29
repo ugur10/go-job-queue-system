@@ -143,6 +143,15 @@ func readTrace(r io.Reader) ([]attempt, error) {
 		}
 		return rows[i].Number < rows[j].Number
 	})
+	// A worker processes its jobs serially. Reject mixed runs and clock
+	// regressions that would draw two attempts on top of one another.
+	until := make(map[int]float64)
+	for _, a := range rows {
+		if a.Start < until[a.Worker] {
+			return nil, invalid
+		}
+		until[a.Worker] = a.End
+	}
 	return rows, nil
 }
 

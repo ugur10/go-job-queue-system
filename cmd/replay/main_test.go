@@ -54,3 +54,10 @@ func TestDemo(t *testing.T) {
 		t.Fatal("did not stop")
 	}
 }
+
+func TestWorkerExecutesOneJobAtATime(t *testing.T) {
+	run := event(1, 0, 1, 1, "processing job") + event(2, 0, 2, 1, "processing job") + event(8, 0, 2, 1, "job completed") + event(10, 0, 1, 1, "job completed")
+	if _, err := readTrace(strings.NewReader(run)); err == nil {
+		t.Fatal("overlapping jobs on one worker accepted")
+	}
+}

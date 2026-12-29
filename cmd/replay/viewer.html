@@ -654,7 +654,8 @@
       function segment(name, kind, start, end) {
         const s = document.createElement("span");
         s.className = kind;
-        s.style.flexGrow = end - start;
+        s.style.flexGrow =
+          duration > 0 ? (100 * (end - start)) / duration : kind === "wait" ? 0 : 1;
         strip.append(s);
         const b = document.createElement("button");
         b.className = "segment " + kind;
