@@ -472,6 +472,29 @@
         transition: none !important;
       }
     }
+
+    .intro{align-items:center}
+    .stats{gap:7px;padding:0}
+    .stats button{position:relative;text-align:left;border-radius:11px;padding:10px 16px 12px;min-width:100px;background:#191d1d;color:var(--fg);border:1px solid #343939;font-size:14px}
+    .stats button:disabled{opacity:.5;cursor:default}
+    .stats button:not(:disabled):hover,.stats button[aria-current="true"]{border-color:var(--c);background:color-mix(in srgb,var(--c) 10%,#171c1b)}
+    .stats button b{color:var(--c);font-family:var(--mono);letter-spacing:-.07em}
+    .activity{flex:1;max-width:360px;margin-inline:auto;position:relative}
+    #pulse{height:53px;display:flex;align-items:end;gap:2px;background:repeating-linear-gradient(to top,#ffffff12 0 1px,transparent 1px 33.333%)}
+    #pulse i{flex:1;background:linear-gradient(#dcff77,#5bcca5);opacity:.94;border-radius:2px 2px 0 0}
+    .activity span{font:12px var(--mono);color:var(--muted);display:block;margin-top:6px}
+    #jump{font:14px/1.45 var(--mono);color:var(--acid);overflow-wrap:anywhere}
+    #jump:empty{display:none}
+    #jump:not(:empty){padding-bottom:12px}
+    .bar[data-jump]{outline:2px solid var(--acid);outline-offset:2px}
+    @media(max-width:930px){.activity{display:none}.stats{flex:1;justify-content:flex-end}}
+    @media(max-width:700px){.intro{display:block}.stats{margin-top:12px}.stats button{min-width:0;flex:1;padding:8px;font-size:13px}.stats button b{font-size:25px}}
+    @media(max-width:380px){.stats button{padding:6px}.stats button i{display:none}}
+    @media(prefers-reduced-motion:no-preference){
+      .stats button{transition:border-color .18s,background .18s}
+      #pulse i{transform-origin:bottom;animation:rise .36s backwards ease-out;animation-delay:var(--lag)}
+      @keyframes rise{from{transform:scaleY(.08)}}
+    }
   </style>
   <main>
     <header>
@@ -486,10 +509,11 @@
         <div class="eyebrow">Run time</div>
         <div id="duration"></div>
       </div>
-      <div class="stats">
-        <div class="completed"><b id="done"></b><i></i>Completed</div>
-        <div class="retry"><b id="retries"></b><i></i>Retries</div>
-        <div class="failed"><b id="errors"></b><i></i>Failed</div>
+      <div class="activity" aria-hidden="true"><div id="pulse"></div><span>Workers busy</span></div>
+      <div class="stats" role="group" aria-label="Jump to an attempt">
+        <button class="completed"><b id="done"></b><i></i>Completed</button>
+        <button class="retry"><b id="retries"></b><i></i>Retries</button>
+        <button class="failed"><b id="errors"></b><i></i>Failed</button>
       </div>
     </div>
     <section aria-label="Worker timeline">
@@ -508,13 +532,14 @@
         />
         <select id="pick" aria-label="Inspect job"></select>
       </div>
+      <p id="jump" role="status"></p>
       <div id="chart">
         <div id="axis"></div>
         <div id="head"></div>
       </div>
       <div class="legend">
         <span class="completed"><i></i>Completed</span><span class="retry"><i></i>Retry</span
-        ><span class="failed"><i></i>Failed</span><span>Select a bar to inspect a job</span>
+        ><span class="failed"><i></i>Failed</span><span>Select a bar or jump with a counter</span>
       </div>
     </section>
     <section class="detail" id="detail" aria-label="Selected job">
@@ -630,7 +655,48 @@
     }
     sizeBars();
     window.addEventListener("resize", sizeBars);
+    // Each bin is occupied worker time divided by total available worker time.
+    const bins = 48;
+    if (total > 0) {
+      const width = total / bins;
+      for (let i = 0; i < bins; i++) {
+        const start = width * i;
+        let busy = 0;
+        for (const r of records)
+          busy += Math.max(0, Math.min(r.end, start + width) - Math.max(r.start, start));
+        const column = document.createElement("i");
+        column.style.height = Math.min(100, (busy / width / tracks.size) * 100) + "%";
+        column.style.setProperty("--lag", i * 8 + "ms");
+        byId("pulse").append(column);
+      }
+    } else document.querySelector(".activity").hidden = true;
+    function clearJump() {
+      document.querySelector("[data-jump]")?.removeAttribute("data-jump");
+      document.querySelector('.stats [aria-current]')?.removeAttribute("aria-current");
+      byId("jump").textContent = "";
+    }
+    for (const control of document.querySelectorAll(".stats button")) {
+      const list = bars.filter(([, r]) => r.status === control.className)
+        .sort((a,b) => a[1].start - b[1].start);
+      const kind = {completed:"completion",retry:"retry",failed:"failure"}[control.className];
+      control.disabled = !list.length;
+      if (!list.length) continue;
+      control.title = "Jump to next " + kind;
+      let cursor = 0;
+      control.onclick = () => {
+        const [bar, event] = list[cursor];
+        pause();
+        inspect(event.job);
+        seekTo(event.start);
+        bar.setAttribute("data-jump","");
+        control.setAttribute("aria-current","true");
+        byId("jump").textContent = label(event.job) + " · Attempt " + event.number +
+          " on W" + event.worker + " · " + kind + " " + (cursor+1) + " of " + list.length;
+        cursor = (cursor + 1) % list.length;
+      };
+    }
     function inspect(id) {
+      clearJump();
       pick.value = id;
       const items = jobs.get(id);
       for (const [b, r] of bars) b.setAttribute("aria-pressed", String(r.job === id));
@@ -677,6 +743,7 @@
     let frame = 0,
       position = total;
     function seekTo(t) {
+      if (byId("jump").textContent) clearJump();
       position = t;
       const fraction = total ? t / total : 1;
       seek.value = Math.round(fraction * 10000);
