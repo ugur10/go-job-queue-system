@@ -570,12 +570,12 @@
       <summary>Simulate workers and retries</summary>
       <p>Hypothetical batch · All jobs start queued. Each uses its recorded first-attempt duration. Selected failures retry once after the delay and succeed. The recording above stays unchanged.</p>
       <div class="lab-settings">
-        <label>Workers <output id="pool-count" for="pool"></output><input id="pool" type="range" min="1" max="16"></label>
+        <label for="pool">Workers <output id="pool-count" for="pool"></output><input id="pool" type="range" min="1" max="16"></label>
         <label>First attempt<select id="fail">
           <option value="0">All succeed</option><option value="5">Fail every fifth job</option>
           <option value="3" selected>Fail every third job</option><option value="2">Fail every other job</option>
           <option value="1">Fail every job</option></select></label>
-        <label>Retry delay <output id="retry-delay" for="delay"></output><input id="delay" type="range" min="0" max="1000" step="25" value="100"></label>
+        <label for="delay">Retry delay <output id="retry-delay" for="delay"></output><input id="delay" aria-label="Retry delay in milliseconds" type="range" min="0" max="1000" step="25" value="100"></label>
       </div>
       <div role="status"><strong id="test-time"></strong><p id="what-if"></p></div>
       <div id="lanes"></div>
