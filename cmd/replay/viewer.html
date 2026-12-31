@@ -495,6 +495,20 @@
       #pulse i{transform-origin:bottom;animation:rise .36s backwards ease-out;animation-delay:var(--lag)}
       @keyframes rise{from{transform:scaleY(.08)}}
     }
+    .lab{padding:20px;margin:20px 0;border:1px solid var(--rule);border-radius:14px;background:#171a1b;color:var(--fg)}
+    .lab summary{font-size:18px;cursor:pointer;font-weight:600;letter-spacing:-.03em}
+    .lab p{margin:10px 0;color:var(--muted);font-size:14px;line-height:1.5}
+    .lab-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:20px;margin:22px 0}
+    .lab label{display:grid;grid-template-columns:1fr auto;font-size:14px;align-items:center;gap:7px}
+    .lab input,.lab select{position:static;grid-column:1/-1;width:100%;min-width:0;opacity:1;accent-color:#bded78;appearance:auto}
+    .lab select{background:#22282b;border:1px solid #697071;padding:9px;border-radius:7px;color:inherit}
+    .lab output{font-family:var(--mono);color:var(--acid)}
+    #test-time{font:500 30px var(--mono);color:var(--acid);letter-spacing:-.06em}
+    #lanes{padding:12px 0}
+    #lanes div{display:grid;grid-template-columns:32px 1fr minmax(0,105px);align-items:center;gap:9px;font:12px var(--mono);margin:7px 0}
+    #lanes i{height:14px;width:100%;border-radius:3px;background:linear-gradient(90deg,var(--completed) var(--normal),transparent 0 var(--busy),#30373a 0),repeating-linear-gradient(120deg,#ffbd5a 0 5px,#b27928 5px 7px)}
+    #lanes span:last-child{text-align:right;overflow-wrap:anywhere}
+    @media(prefers-reduced-motion:no-preference){#lanes i{transform-origin:left;animation:rise .24s ease-out}}
   </style>
   <main>
     <header>
@@ -552,6 +566,21 @@
         <div id="pieces"></div>
       </div>
     </section>
+    <details class="lab">
+      <summary>Simulate workers and retries</summary>
+      <p>Hypothetical batch · All jobs start queued. Each uses its recorded first-attempt duration. Selected failures retry once after the delay and succeed. The recording above stays unchanged.</p>
+      <div class="lab-settings">
+        <label for="pool">Workers <output id="pool-count" for="pool"></output><input id="pool" type="range" min="1" max="16"></label>
+        <label>First attempt<select id="fail">
+          <option value="0">All succeed</option><option value="5">Fail every fifth job</option>
+          <option value="3" selected>Fail every third job</option><option value="2">Fail every other job</option>
+          <option value="1">Fail every job</option></select></label>
+        <label for="delay">Retry delay <output id="retry-delay" for="delay"></output><input id="delay" aria-label="Retry delay in milliseconds" type="range" min="0" max="1000" step="25" value="100"></label>
+      </div>
+      <div role="status"><strong id="test-time"></strong><p id="what-if"></p></div>
+      <div id="lanes"></div>
+      <p>Worker time · Mint is first attempts, striped amber is retry work. Remaining time is idle.</p>
+    </details>
     <footer>
       <span>Times start at the first worker event.</span>
       <span>Wait includes backoff and time in the queue.</span>
@@ -783,6 +812,52 @@
       };
       frame = requestAnimationFrame(tick);
     };
+    // Deterministic FIFO batch, independent of the immutable recorded timeline.
+    function simulateBatch(durations, workers, every, delay) {
+      const lanes = Array.from({length:workers}, () => ({end:0, busy:0, retries:0}));
+      const retries = [];
+      function assign(cost, ready, retry) {
+        const lane = lanes.reduce((a,b) => a.end <= b.end ? a : b);
+        lane.end = Math.max(ready, lane.end) + cost;
+        lane.busy += cost;
+        if (retry) lane.retries += cost;
+        return lane.end;
+      }
+      durations.forEach((cost, i) => {
+        const end = assign(cost, 0, false);
+        if (every && (i+1)%every === 0) retries.push({cost, ready:end+delay});
+      });
+      retries.sort((a,b) => a.ready-b.ready).forEach(r=>assign(r.cost,r.ready,true));
+      const elapsed = Math.max(...lanes.map(x=>x.end));
+      const work = lanes.reduce((sum,x)=>sum+x.busy,0);
+      return {lanes, elapsed, retries:retries.length, utilization:elapsed?work/(workers*elapsed):0};
+    }
+    const costs = Array.from(jobs.values(), rows => rows[0].end-rows[0].start);
+    const pool = byId("pool"), fail = byId("fail"), delay = byId("delay");
+    pool.value = Math.min(16, Math.max(1,tracks.size));
+    function experiment() {
+      const n=+pool.value;
+      const base=simulateBatch(costs,n,0,0);
+      const run=simulateBatch(costs,n,+fail.value,+delay.value);
+      byId("pool-count").textContent=n;
+      byId("retry-delay").textContent=ms(+delay.value);
+      delay.disabled=!+fail.value;
+      byId("test-time").textContent=ms(run.elapsed);
+      byId("what-if").textContent=run.retries+" retries · "+(100*run.utilization).toFixed(1)+"% busy · "+
+        ms(Math.max(0,run.elapsed-base.elapsed))+" added vs "+ms(base.elapsed)+" without retries";
+      byId("lanes").replaceChildren(...run.lanes.map((lane,i)=>{
+        const row=document.createElement("div");
+        const normal=100*(lane.busy-lane.retries)/(run.elapsed||1);
+        const busy=100*lane.busy/(run.elapsed||1);
+        row.innerHTML="<span>W"+(i+1)+"</span><i></i><span>"+ms(lane.busy)+" busy</span>";
+        row.style.setProperty("--normal",normal+"%");
+        row.style.setProperty("--busy",busy+"%");
+        row.title=ms(lane.retries)+" retry work";
+        return row;
+      }));
+    }
+    for (const control of [pool,fail,delay]) control.oninput=experiment;
+    experiment();
     seekTo(total);
     if (!total) play.disabled = seek.disabled = true;
   </script>

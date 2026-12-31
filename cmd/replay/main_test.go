@@ -61,3 +61,13 @@ func TestWorkerExecutesOneJobAtATime(t *testing.T) {
 		t.Fatal("overlapping jobs on one worker accepted")
 	}
 }
+
+func TestWhatIfAvailable(t *testing.T) {
+	var b bytes.Buffer
+	if err := render(&b, []attempt{{"1", 1, 1, 0, 10, "completed"}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), "simulateBatch(") {
+		t.Fatal("missing worker simulation")
+	}
+}

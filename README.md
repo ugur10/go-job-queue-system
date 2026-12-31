@@ -9,7 +9,7 @@ Replay a batch of Go jobs and see how much time each retry spent waiting.
 <details>
 <summary>Run locally and inspect a trace</summary>
 
-Select a bar to inspect a job from a recorded run. The striped gaps in its detail view include backoff and queue time. Playback takes six seconds regardless of the run length.
+Use **Simulate workers and retries** to test a different worker count, failure rate or retry delay. Select a bar to inspect a job from a recorded run. The striped gaps in its detail view include backoff and queue time. Playback takes six seconds regardless of the run length.
 
 For offline viewing, unzip the sample and open `Replay.html`. Use Go 1.25.2 or later to capture another sample or render one complete run.
 
